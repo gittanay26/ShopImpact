@@ -49,20 +49,27 @@ if "purchases" not in st.session_state:
 if "eco_tip" not in st.session_state:
     st.session_state.eco_tip = TIPS[0]
 if "dark" not in st.session_state:
-    st.session_state.dark = False
+    st.session_state.dark = True
 
 # Palette: deep navy + teal + mint. Dark mode uses the same accent colours.
 if st.session_state.dark:
-    BG, SURFACE, TEXT, MUTED, BORDER = "#101D2A", "#192B3B", "#F2F7FA", "#A9BBC8", "#2B4051"
+    # High-contrast dark palette: near-black navy surfaces, bright text, vivid teal accents.
+    BG, SURFACE, TEXT, MUTED, BORDER = "#070D18", "#111D2E", "#FFFFFF", "#D0DCE8", "#40536B"
+    INPUT_BG, ACCENT, ACCENT_HOVER = "#0A1423", "#00C9B7", "#00A99A"
 else:
-    BG, SURFACE, TEXT, MUTED, BORDER = "#F3F7F8", "#FFFFFF", "#183447", "#647987", "#DCE7EA"
+    BG, SURFACE, TEXT, MUTED, BORDER = "#F3F7F8", "#FFFFFF", "#183447", "#526A79", "#C9D9DF"
+    INPUT_BG, ACCENT, ACCENT_HOVER = "#FFFFFF", "#087F78", "#06645F"
 
 st.markdown(f"""
 <style>
-:root {{ --teal:#137F79; --teal2:#20A69A; --mint:#DDF3ED; --navy:#16364A; }}
-.stApp {{ background:{BG}; color:{TEXT}; }}
+:root {{ --teal:{ACCENT}; --teal2:#20A69A; --mint:#DDF3ED; --navy:#16364A; }}
+.stApp, [data-testid="stAppViewContainer"] {{ background:{BG}; color:{TEXT}; }}
+[data-testid="stHeader"] {{ background:{BG}; }}
+[data-testid="stToolbar"] {{ right:1rem; }}
 .block-container {{ max-width:1420px; padding-top:1.6rem; padding-bottom:3rem; }}
-h1,h2,h3,h4,p,label,span {{ color:{TEXT}; }}
+h1,h2,h3,h4,p,label,span,li {{ color:{TEXT}; }}
+[data-testid="stMarkdownContainer"] p, [data-testid="stMarkdownContainer"] li {{ color:{TEXT}; }}
+.stCaption, [data-testid="stCaptionContainer"] {{ color:{MUTED}!important; }}
 [data-testid="stSidebar"] {{ background:{SURFACE}; border-right:1px solid {BORDER}; }}
 [data-testid="stSidebar"] .block-container {{ padding-top:1.5rem; }}
 .hero {{ background:linear-gradient(115deg,#102F43 0%,#126D70 58%,#39A99A 100%); padding:30px 34px; border-radius:24px; color:#fff; margin-bottom:22px; box-shadow:0 12px 30px rgba(16,65,75,.14); }}
@@ -78,8 +85,16 @@ h1,h2,h3,h4,p,label,span {{ color:{TEXT}; }}
 .panel-sub {{ color:{MUTED}; font-size:.88rem; margin-bottom:14px; }}
 .badge {{ display:inline-block; background:#DDF3ED; color:#12645F!important; padding:8px 12px; border-radius:30px; margin:4px 5px 4px 0; font-size:.82rem; font-weight:750; }}
 div.stButton>button,div.stFormSubmitButton>button {{ border-radius:12px; font-weight:700; border:1px solid {BORDER}; min-height:2.7rem; }}
-div.stButton>button[kind="primary"],div.stFormSubmitButton>button[kind="primary"] {{ background:#137F79; color:white; border:0; }}
-div.stButton>button[kind="primary"]:hover,div.stFormSubmitButton>button[kind="primary"]:hover {{ background:#0F6864; color:white; }}
+div.stButton>button[kind="primary"],div.stFormSubmitButton>button[kind="primary"] {{ background:{ACCENT}; color:#041018; border:0; }}
+div.stButton>button[kind="primary"]:hover,div.stFormSubmitButton>button[kind="primary"]:hover {{ background:{ACCENT_HOVER}; color:white; }}
+div.stButton>button, div.stFormSubmitButton>button {{ background:{SURFACE}; color:{TEXT}; }}
+[data-baseweb="input"] input, [data-baseweb="textarea"] textarea, [data-baseweb="select"] > div, [data-testid="stDateInput"] input, [data-testid="stNumberInput"] input {{ background:{INPUT_BG}!important; color:{TEXT}!important; border-color:{BORDER}!important; }}
+[data-baseweb="select"] *, [data-testid="stSelectbox"] *, [data-testid="stMultiSelect"] * {{ color:{TEXT}; }}
+[data-testid="stWidgetLabel"] p {{ color:{TEXT}!important; }}
+[data-testid="stAlert"] {{ border:1px solid {BORDER}; }}
+[data-testid="stExpander"] {{ background:{SURFACE}; border:1px solid {BORDER}; border-radius:14px; }}
+[data-testid="stRadio"] label, [data-testid="stCheckbox"] label, [data-testid="stToggle"] label {{ color:{TEXT}!important; }}
+.stProgress > div > div {{ background:{ACCENT}; }}
 [data-testid="stDataFrame"] {{ border:1px solid {BORDER}; border-radius:14px; overflow:hidden; }}
 [data-testid="stMetric"] {{ background:{SURFACE}; border:1px solid {BORDER}; border-radius:16px; padding:14px; }}
 hr {{ border-color:{BORDER}; }}
@@ -214,6 +229,7 @@ with st.sidebar:
     )
     st.markdown("---")
     st.markdown("**Small choices. Better habits.**")
+    st.caption("Use the navigation above to move between app sections.")
     st.caption("CO₂ figures are educational estimates, not verified product assessments.")
 
 rows = current_month_rows()
@@ -222,6 +238,20 @@ all_rows = st.session_state.purchases
 if page == "Overview":
     show_hero("YOUR CONSCIOUS SHOPPING SPACE", "Shop smarter. Live greener.", "A clearer view of your purchases, spending and estimated environmental impact.")
     show_metrics(rows)
+    with st.expander("How to use ShopImpact — what is where?"):
+        st.markdown("""
+        **1. Overview** — Your home screen. See this month's spending, estimated CO₂e, number of purchases and ethical choices.
+
+        **2. Purchase Studio** — Add a planned or completed purchase. Choose its category, enter seller and price, select the date, and optionally mark that you checked its ethical/lower-impact credentials. The app calculates an educational estimate and suggests alternatives.
+
+        **3. Impact Analytics** — Compare spending and estimated CO₂e across product categories for the current month.
+
+        **4. Eco Achievements** — View badges earned from the records in this month's log and browse practical greener alternatives and tips.
+
+        **5. Purchase History** — Filter saved records by category and download them as a CSV spreadsheet. You can clear the current session's records here.
+
+        **Important:** This prototype stores records in the current Streamlit session. They may reset when the session/server restarts. CO₂e values use illustrative category multipliers, not verified product-level measurements.
+        """)
     st.write("")
     left, right = st.columns([1.25, .75], gap="large")
     with left:
@@ -245,7 +275,7 @@ if page == "Overview":
         st.markdown('</div>', unsafe_allow_html=True)
 
 elif page == "Purchase Studio":
-    show_hero("PURCHASE WORKSPACE", "Make every purchase count.", "Log an item, estimate its impact and consider a more sustainable next step.")
+    show_hero("PURCHASE WORKSPACE", "Make every purchase count.", "This is where you enter purchase details and receive an estimated impact plus practical alternatives.")
     a, b = st.columns([1.2, .8], gap="large")
     with a:
         st.markdown('<div class="panel">', unsafe_allow_html=True)
@@ -262,7 +292,7 @@ elif page == "Purchase Studio":
         st.markdown('</div>', unsafe_allow_html=True)
 
 elif page == "Impact Analytics":
-    show_hero("DATA & INSIGHTS", "Understand your impact.", "Explore your current-month spending and illustrative CO₂e estimates by category.")
+    show_hero("DATA & INSIGHTS", "Understand your impact.", "This section compares current-month spending and illustrative CO₂e estimates by product category.")
     show_metrics(rows)
     if rows:
         data = pd.DataFrame(rows)
@@ -280,7 +310,7 @@ elif page == "Impact Analytics":
         st.info("No purchases logged this month yet. Add a purchase to unlock your analytics.")
 
 elif page == "Eco Achievements":
-    show_hero("MILESTONES & MOTIVATION", "Your greener habits.", "Achievements recognise mindful actions recorded in your purchase log.")
+    show_hero("MILESTONES & MOTIVATION", "Your greener habits.", "This section explains your badges and gives ideas for lower-impact shopping choices.")
     badges = get_badges(rows)
     st.markdown('<div class="panel"><div class="panel-title">Your badges</div><div class="panel-sub">Based on purchases recorded this month.</div>' + "".join(f'<span class="badge">{html.escape(b)}</span>' for b in badges) + '</div>', unsafe_allow_html=True)
     st.markdown("### Greener alternatives")
@@ -294,7 +324,7 @@ elif page == "Eco Achievements":
         st.rerun()
 
 elif page == "Purchase History":
-    show_hero("YOUR RECORDS", "Purchase history.", "Review, filter and export the purchases you have logged in this session.")
+    show_hero("YOUR RECORDS", "Purchase history.", "This section stores the purchases logged in the current session. Filter them or export a CSV copy.")
     purchase_history()
 
 with st.expander("How is the CO₂e estimate calculated?"):
@@ -308,3 +338,6 @@ with st.expander("How is the CO₂e estimate calculated?"):
 
 st.markdown("<div style='text-align:center;padding:28px 8px 8px;color:#78909C'> <b>ShopImpact</b> · Mindful choices, one purchase at a time.</div>", unsafe_allow_html=True)
 
+
+
+ 
