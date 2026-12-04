@@ -2,6 +2,7 @@ import streamlit as st
 import pandas as pd
 from datetime import date, datetime
 import html
+import plotly.express as px
 
 st.set_page_config(page_title="ShopImpact", page_icon="🌱", layout="wide", initial_sidebar_state="collapsed")
 
@@ -61,6 +62,14 @@ def go(page):
 def intro(kicker, title, description):
     st.markdown(f'<div class="hero"><div class="kicker">{kicker}</div><h1>{title}</h1><p>{description}</p></div>', unsafe_allow_html=True)
 
+def contextual_guide(title, steps, button_help=None):
+    """Inline, context-aware guide that explains the controls on the current screen."""
+    with st.expander(f"ⓘ Guide: {title} — what to do here", expanded=False):
+        for number, step in enumerate(steps, 1):
+            st.markdown(f"**{number}.** {step}")
+        if button_help:
+            st.info(button_help)
+
 def nav():
     pages = ["Overview", "Add purchase", "Analytics", "Eco guide", "Purchase history"]
     cols = st.columns(5)
@@ -76,8 +85,19 @@ def nav():
 def money(x):
     return f"₹{x:,.0f}"
 
-st.markdown("## 🌱 ShopImpact")
-st.caption("CONSCIOUS SHOPPING COMPANION  ·  Make every purchase more mindful")
+head_a, head_b = st.columns([4, 1])
+with head_a:
+    st.markdown("## 🌱 ShopImpact")
+    st.caption("CONSCIOUS SHOPPING COMPANION  ·  Make every purchase more mindful")
+with head_b:
+    with st.popover("ⓘ App guide", use_container_width=True):
+        st.markdown("### How ShopImpact works")
+        st.write("1. **Overview:** check your monthly spending, estimated footprint and budget.")
+        st.write("2. **Add purchase:** enter an item and save it to your current session.")
+        st.write("3. **Analytics:** explore category shares and monthly trends.")
+        st.write("4. **Eco guide:** find practical alternatives and unlock badges.")
+        st.write("5. **Purchase history:** search, remove and export your records.")
+        st.caption("Tip: open the Guide panel inside each section for instructions specific to the controls on that screen.")
 nav()
 st.divider()
 
@@ -101,17 +121,52 @@ if page == "Overview":
     c.metric("Purchases logged", count)
     d.metric("Ethical choices", ethical)
     st.caption("Monthly spending = sum of logged prices · CO₂e = educational estimate · Ethical choices = records you marked yourself.")
+    contextual_guide("Overview", [
+        "The four summary cards show this month's spending, estimated CO₂e, number of purchases and choices you marked as ethical.",
+        "Set a monthly budget in the right-hand panel. The progress bar shows how much of that target has been used.",
+        "The pie chart shows each category's share of spending; the line chart shows spending over the dates in the current month.",
+        "Use Quick actions to jump directly to the purchase form, analytics or eco guide."
+    ], "If a chart looks unusually large, check the prices in Purchase History. The app charts the values you entered.")
     left,right = st.columns([1.3,1])
     with left:
         st.subheader("Your monthly snapshot")
-        if m.empty: st.info("Your dashboard is ready. Add your first purchase to see insights here.")
-        else: st.bar_chart(m.groupby("category")["price"].sum(), color="#42dfc0")
+        if m.empty:
+            st.info("Your dashboard is ready. Add your first purchase to see insights here.")
+        else:
+            category_spend = m.groupby("category", as_index=False)["price"].sum()
+            fig_pie = px.pie(category_spend, names="category", values="price", hole=0.58,
+                             title="Where your money goes", color_discrete_sequence=px.colors.sequential.Tealgrn)
+            fig_pie.update_traces(textposition="inside", textinfo="percent+label",
+                                  hovertemplate="<b>%{label}</b><br>Spend: ₹%{value:,.0f}<br>Share: %{percent}<extra></extra>")
+            fig_pie.update_layout(
+                paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+                font_color="#EAF3FF", legend_title_text="Category",
+                margin=dict(l=10,r=10,t=55,b=10), height=350
+            )
+            st.plotly_chart(fig_pie, use_container_width=True, config={"displayModeBar": False})
+            monthly_trend = m.copy()
+            monthly_trend["date"] = pd.to_datetime(monthly_trend["date"], errors="coerce")
+            monthly_trend = monthly_trend.groupby(monthly_trend["date"].dt.strftime("%d %b"))["price"].sum().reset_index()
+            monthly_trend.columns = ["Day", "Spending"]
+            fig_line = px.line(monthly_trend, x="Day", y="Spending", markers=True,
+                               title="Spending trend this month", color_discrete_sequence=["#42dfc0"])
+            fig_line.update_traces(line=dict(width=3), marker=dict(size=8),
+                                  hovertemplate="%{x}<br>Spend: ₹%{y:,.0f}<extra></extra>")
+            fig_line.update_layout(
+                paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+                font_color="#EAF3FF", margin=dict(l=10,r=10,t=55,b=10), height=300,
+                xaxis_title=None, yaxis_title="Spending (INR)"
+            )
+            st.plotly_chart(fig_line, use_container_width=True, config={"displayModeBar": False})
     with right:
         st.subheader("Monthly spending target")
         st.session_state.budget = st.number_input("Set your budget (INR)", min_value=0, step=500, value=int(st.session_state.budget))
         if st.session_state.budget:
-            st.progress(min(spend/st.session_state.budget,1.0), text=f"{spend/st.session_state.budget:.0%} of budget used")
+            used_ratio = spend / st.session_state.budget
+            st.progress(min(used_ratio, 1.0), text=f"{used_ratio:,.1%} of budget used")
             st.metric("Budget remaining", money(max(st.session_state.budget-spend,0)))
+            if used_ratio > 1:
+                st.warning("You are over your budget. Review the purchase list to check that each price was entered correctly.")
         else: st.caption("Set a budget above ₹0 to track your spending.")
         st.markdown('<div class="info-card"><span class="pill">MINDFUL MOMENT</span><h3>Pause before checkout</h3><p>Do I need it? Will it last? Can I repair, borrow or reuse something instead?</p></div>',unsafe_allow_html=True)
     st.subheader("Quick actions")
@@ -124,6 +179,13 @@ if page == "Overview":
 
 elif page == "Add purchase":
     intro("PURCHASE STUDIO", "Log a purchase", "Record an item you bought or plan to buy. The app estimates its impact and suggests more thoughtful options.")
+    contextual_guide("Add purchase", [
+        "Enter a product name so you can recognise the record later.",
+        "Choose the closest category; this determines which educational factor is used.",
+        "Enter the price in Indian rupees and select the purchase date.",
+        "Choose Planned or Purchased. Mark the ethical checkbox only if you have checked the choice yourself.",
+        "Press Calculate impact & save. The app stores the record in this active session and displays an estimate plus ideas."
+    ], "The brand field and notes are optional. The ethical checkbox is self-reported, not independently verified.")
     with st.form("add_purchase",clear_on_submit=True):
         x,y = st.columns(2)
         with x:
@@ -139,6 +201,8 @@ elif page == "Add purchase":
         submit = st.form_submit_button("Calculate impact & save",use_container_width=True)
     if submit:
         if not item.strip(): st.error("Please enter a product name.")
+        elif price > 10000000:
+            st.error("Please check this price. For this student dashboard, enter a realistic item price in INR.")
         else:
             estimate = co2(price,category)
             st.session_state.purchases.append({"id":datetime.now().strftime("%Y%m%d%H%M%S%f"),"date":bought_on.isoformat(),"item":item.strip(),"category":category,"brand":brand.strip(),"price":float(price),"ethical":bool(ethical),"status":status,"co2e":estimate,"notes":notes.strip()})
@@ -152,6 +216,12 @@ elif page == "Add purchase":
 
 elif page == "Analytics":
     intro("IMPACT ANALYTICS","Understand your patterns","Explore how purchases add up. Filter by category and year to focus your view.")
+    contextual_guide("Analytics", [
+        "Choose a category and year to filter your purchase records.",
+        "The pie chart compares category shares; the line chart shows how spending changes over time.",
+        "Hover over chart marks to see exact values.",
+        "If there are no matching records, change the filters or add a purchase."
+    ], "All footprint values use the app's simplified price × category-factor model.")
     if df.empty: st.info("No purchases yet. Add a purchase to unlock analytics.")
     else:
         f1,f2 = st.columns(2)
@@ -164,14 +234,43 @@ elif page == "Analytics":
         a,b,c=st.columns(3); a.metric("Total spending",money(v.price.sum())); b.metric("Estimated CO₂e",f"{v.co2e.sum():.2f} kg"); c.metric("Records",len(v))
         if v.empty: st.info("No records match these filters.")
         else:
-            st.subheader("Spending by category"); st.bar_chart(v.groupby("category").price.sum(),color="#79b8ff")
-            st.subheader("Estimated CO₂e by category"); st.bar_chart(v.groupby("category").co2e.sum(),color="#42dfc0")
-            monthly=v.assign(month=v.date_dt.dt.strftime("%b %Y")).groupby("month")[["price","co2e"]].sum()
-            st.subheader("Monthly trend"); st.line_chart(monthly)
+            spend_cat = v.groupby("category", as_index=False)["price"].sum()
+            impact_cat = v.groupby("category", as_index=False)["co2e"].sum()
+            chart_a, chart_b = st.columns(2)
+            with chart_a:
+                fig = px.pie(spend_cat, names="category", values="price", hole=.55,
+                             title="Spending share by category", color_discrete_sequence=px.colors.sequential.Tealgrn)
+                fig.update_traces(textposition="inside", textinfo="percent+label",
+                                  hovertemplate="<b>%{label}</b><br>₹%{value:,.0f}<extra></extra>")
+                fig.update_layout(paper_bgcolor="rgba(0,0,0,0)", font_color="#EAF3FF",
+                                  margin=dict(l=5,r=5,t=55,b=5), height=360)
+                st.plotly_chart(fig, use_container_width=True, config={"displayModeBar":False})
+            with chart_b:
+                fig2 = px.pie(impact_cat, names="category", values="co2e", hole=.55,
+                              title="Estimated CO₂e share", color_discrete_sequence=px.colors.sequential.Blues)
+                fig2.update_traces(textposition="inside", textinfo="percent+label",
+                                   hovertemplate="<b>%{label}</b><br>%{value:.3f} kg CO₂e<extra></extra>")
+                fig2.update_layout(paper_bgcolor="rgba(0,0,0,0)", font_color="#EAF3FF",
+                                   margin=dict(l=5,r=5,t=55,b=5), height=360)
+                st.plotly_chart(fig2, use_container_width=True, config={"displayModeBar":False})
+            monthly = v.assign(month=v.date_dt.dt.to_period("M").astype(str)).groupby("month", as_index=False)[["price","co2e"]].sum()
+            fig3 = px.line(monthly, x="month", y="price", markers=True, title="Monthly spending trend",
+                           color_discrete_sequence=["#42dfc0"])
+            fig3.update_traces(line=dict(width=3), marker=dict(size=8),
+                               hovertemplate="%{x}<br>Spend: ₹%{y:,.0f}<extra></extra>")
+            fig3.update_layout(paper_bgcolor="rgba(0,0,0,0)", font_color="#EAF3FF",
+                               margin=dict(l=5,r=5,t=55,b=5), height=330, xaxis_title=None,
+                               yaxis_title="Spending (INR)")
+            st.plotly_chart(fig3, use_container_width=True, config={"displayModeBar":False})
         st.caption("CO₂e values are educational estimates, not product-specific verified measurements.")
 
 elif page == "Eco guide":
     intro("YOUR ECO GUIDE","Small choices add up","Practical ideas to help you buy thoughtfully, keep products in use and avoid unnecessary waste.")
+    contextual_guide("Eco guide", [
+        "Choose a product category to see practical ideas for buying, maintaining or reusing items.",
+        "Use Show another tip to rotate through mindful-shopping reminders.",
+        "Badges unlock when your session records meet the displayed milestones."
+    ], "Eco tips are general suggestions. Choose options that are suitable for the product and your circumstances.")
     cat=st.selectbox("Choose a product category",list(IDEAS))
     st.subheader(f"Ideas for {cat}")
     for i,idea in enumerate(IDEAS[cat],1):
@@ -204,6 +303,13 @@ elif page == "Purchase history":
         st.dataframe(show,use_container_width=True,hide_index=True)
         st.download_button("↓ Download filtered CSV",v.drop(columns=["id"]).to_csv(index=False).encode("utf-8-sig"),file_name="shopimpact_purchases.csv",mime="text/csv")
         st.caption("CSV opens in Excel or Google Sheets and contains the records matching your filters.")
+        contextual_guide("Purchase history", [
+            "Search by product name or brand to find a record.",
+            "Use the category filter to narrow the table.",
+            "Download filtered CSV to open the visible records in Excel or Google Sheets.",
+            "Select a record and delete it if it was entered by mistake.",
+            "Use Clear all records only when you really want to remove every record in this active session."
+        ], "Deletion cannot be undone. Export a CSV backup before clearing records if you want to keep a copy.")
         st.subheader("Manage records")
         labels={r["id"]:f'{r["date"]} · {r["item"]} · {money(r["price"])}' for _,r in v.iterrows()}
         if labels:
@@ -219,4 +325,3 @@ elif page == "Purchase history":
 
 st.divider()
 st.caption("ShopImpact · Conscious shopping, one decision at a time.  |  CO₂e figures are educational estimates.")
-
