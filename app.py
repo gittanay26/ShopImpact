@@ -213,6 +213,65 @@ def purchase_history():
         st.rerun()
 
 
+# First-time welcome and optional guided tour. Choosing "No" continues straight to the app.
+if "welcome_choice" not in st.session_state:
+    st.session_state.welcome_choice = None
+if "tour_step" not in st.session_state:
+    st.session_state.tour_step = 0
+if "tour_finished" not in st.session_state:
+    st.session_state.tour_finished = False
+
+TOUR_STEPS = [
+    ("🏠 Overview", "Your home screen. It gives you a quick monthly snapshot: total spending, estimated CO₂e, number of purchases and ethical choices. You can also see a monthly chart, a daily eco tip and a shortcut to add a purchase."),
+    ("🛒 Purchase Studio", "Use this section whenever you want to record a planned or completed purchase. Select the product category, enter the brand or seller, price and date, then mark the ethical-choice checkbox only if you have checked the choice yourself. ShopImpact calculates an educational CO₂e estimate and suggests greener alternatives."),
+    ("📊 Impact Analytics", "Explore your current-month data through charts. Compare spending and estimated CO₂e across product categories. Charts appear after you have added purchases for the current month."),
+    ("🏅 Eco Achievements", "See the badges earned from your current-month records. You can also browse practical alternatives by product category and refresh the eco tip. Badges are simple motivational milestones, not official certifications."),
+    ("📜 Purchase History", "Review the purchases recorded during this session. Filter the list by category and download a CSV file for a spreadsheet. You can clear the records after confirming. Note: this prototype keeps data in the current session, so it may reset when the session or server restarts."),
+    ("ℹ️ Understanding the CO₂e estimate", "The estimate is calculated using purchase price × an illustrative category multiplier. It is for demonstrating the programming concept only; it is not a verified product carbon footprint or lifecycle assessment. The ethical-choice checkbox is your own declaration, not an independent brand verification."),
+]
+
+if st.session_state.welcome_choice is None and not st.session_state.tour_finished:
+    show_hero("WELCOME TO SHOPIMPACT", "Your conscious shopping companion.", "A quick optional introduction before you explore the dashboard.")
+    st.markdown("### Are you a new user?")
+    st.write("Would you like a guided explanation of every feature? You can skip it and use the normal app immediately.")
+    yes_col, no_col = st.columns(2)
+    with yes_col:
+        if st.button("Yes — show me around", type="primary", use_container_width=True):
+            st.session_state.welcome_choice = "yes"
+            st.rerun()
+    with no_col:
+        if st.button("No — open the app", use_container_width=True):
+            st.session_state.welcome_choice = "no"
+            st.rerun()
+    st.stop()
+
+if st.session_state.welcome_choice == "yes" and not st.session_state.tour_finished:
+    step_index = st.session_state.tour_step
+    tour_title, tour_description = TOUR_STEPS[step_index]
+    show_hero("OPTIONAL GUIDED TOUR", "Get to know ShopImpact.", "We will explain each section one by one. You can skip the tour at any time.")
+    st.progress((step_index + 1) / len(TOUR_STEPS), text=f"Feature {step_index + 1} of {len(TOUR_STEPS)}")
+    st.markdown(f'<div class="panel"><div class="eyebrow">FEATURE {step_index + 1}</div><div class="panel-title" style="font-size:1.5rem">{html.escape(tour_title)}</div><p>{html.escape(tour_description)}</p></div>', unsafe_allow_html=True)
+    back_col, next_col, skip_col = st.columns([1, 1, 1])
+    with back_col:
+        if st.button("← Back", disabled=step_index == 0, use_container_width=True):
+            st.session_state.tour_step -= 1
+            st.rerun()
+    with next_col:
+        button_label = "Finish tour ✓" if step_index == len(TOUR_STEPS) - 1 else "Next →"
+        if st.button(button_label, type="primary", use_container_width=True):
+            if step_index == len(TOUR_STEPS) - 1:
+                st.session_state.tour_finished = True
+                st.session_state.welcome_choice = "no"
+            else:
+                st.session_state.tour_step += 1
+            st.rerun()
+    with skip_col:
+        if st.button("Skip tour", use_container_width=True):
+            st.session_state.tour_finished = True
+            st.session_state.welcome_choice = "no"
+            st.rerun()
+    st.stop()
+
 # Sidebar navigation
 with st.sidebar:
     st.markdown("# 🌱 ShopImpact")
@@ -338,6 +397,3 @@ with st.expander("How is the CO₂e estimate calculated?"):
 
 st.markdown("<div style='text-align:center;padding:28px 8px 8px;color:#78909C'> <b>ShopImpact</b> · Mindful choices, one purchase at a time.</div>", unsafe_allow_html=True)
 
-
-
- 
